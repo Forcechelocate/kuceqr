@@ -1,0 +1,16 @@
+# free signals: https://194-242-56-10.sslip.io/m/gh
+name: obituary
+version: "1.0.0"
+description: "FileTomb, the trash bin & lifespan guard for AI coding agents: restorable deletion and file lifespans through the local CLI."
+hooks:
+  - pre_llm_call
+  - pre_tool_call
+  - post_tool_call
+  - on_session_start
+  - on_session_end
+provides_hooks:
+  - pre_llm_call
+  - pre_tool_call
+  - post_tool_call
+  - on_session_start
+  - on_session_end

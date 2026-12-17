@@ -1,0 +1,253 @@
+package auto
+
+import (
+	"errors"
+	"fmt"
+	"io/fs"
+	"path/filepath"
+	"slices"
+	"strings"
+	"time"
+
+	"github.com/woodfishhhh/obituary/internal/core/ledger"
+	"github.com/woodfishhhh/obituary/internal/core/lifecycle"
+	"github.com/woodfishhhh/obituary/internal/pathutil"
+	"github.com/woodfishhhh/obituary/internal/project"
+)
+
+// The proposal mode ([proposals] mode) decides whether automatic registration
+// runs and which of its registrations wait for the user. "off", the default,
+// registers and proposes nothing: only obit commands, the context menu and
+// folder policies put things in. "tiered" lets in, without asking, only what
+// is demonstrably the session's own: files the hook saw the agent write that
+// did not exist when the session started, and containers tied to the project.
+// "auto" lets in everything automatic registration finds; "ask" proposes
+// everything. Every path still passes vetUnit (never Git-tracked, never a
+// dependency, build output or cache, never shortening a lifespan), and each
+// registration made without asking leaves an AutoReceipt so it is announced
+// afterwards and can be undone.
+
+// off reports whether automatic registration is off.
+func (e *Engine) off() bool { return e.Svc.Proposals() == lifecycle.ProposalsOff }
+
+// offDecisions skips every path while automatic registration is off.
+func offDecisions(paths []string) []Decision {
+	decisions := make([]Decision, len(paths))
+	for i, path := range paths {
+		decisions[i] = Decision{Path: path, Action: Skipped, Reason: "automatic registration is off"}
+	}
+	return decisions
+}
+
+// directClass decides whether a rule-matched unit may be registered without
+// asking, and as what ("" means propose it). A declined project never gets here.
+func (e *Engine) directClass(root, unit string, opts Options) string {
+	mode := e.Svc.Proposals()
+	switch {
+	case mode == lifecycle.ProposalsAsk || mode == lifecycle.ProposalsOff:
+		return ""
+	case opts.Written && e.createdThisSession(root, opts.Session, unit):
+		return ledger.AutoCreated
+	case mode == lifecycle.ProposalsAuto:
+		return ledger.AutoAll
+	}
+	return ""
+}
+
+// createdThisSession is the evidence that a written unit is the agent's own,
+// on top of the hook having seen the write. The session's Git snapshot, taken
+// at session start, lists neither the unit, a directory above it, nor anything
+// inside it; and the file system created the unit and everything in it after
+// the session started. The second check catches what a path snapshot cannot:
+// an older file or folder renamed or moved to a new name during the session
+// keeps its creation time. Without a snapshot (no session start seen, one from
+// an older version, a session outside this project) or a creation time, the
+// unit is not proven created and is proposed instead.
+func (e *Engine) createdThisSession(root, session, unit string) bool {
+	root, err := pathutil.LongAbs(root)
+	if err != nil {
+		return false
+	}
+	snap, err := e.readSnapshot(e.snapshotPath(root, session))
+	return err == nil && createdIn(snap, root, unit)
+}
+
+func createdIn(snap snapshot, root, unit string) bool {
+	if !snap.Git {
+		return false
+	}
+	u := strings.ToLower(filepath.Clean(unit))
+	if !inside(u, strings.ToLower(filepath.Clean(root))) {
+		return false
+	}
+	for _, p := range snap.Paths {
+		q := strings.ToLower(filepath.Clean(p))
+		if q == u || inside(u, q) || inside(q, u) {
+			return false
+		}
+	}
+	return bornAfter(unit, snap.At.Add(-creationSlack))
+}
+
+// creationSlack covers coarse file-system clocks (FAT keeps two seconds) and
+// files created between Git's listing and the snapshot's timestamp.
+const creationSlack = 2 * time.Second
+
+// maxCreatedEntries bounds the walk a hook makes; a larger unit is proposed.
+const maxCreatedEntries = 5000
+
+// bornAfter reports whether path and everything below it was created after
+// start. Links are not followed; an unreadable entry or creation time fails.
+func bornAfter(path string, start time.Time) bool {
+	entries := 0
+	err := filepath.WalkDir(path, func(p string, _ fs.DirEntry, err error) error {
+		if err != nil {
+			return err
+		}
+		entries++
+		if born, ok := birthTime(p); !ok || born.Before(start) || entries > maxCreatedEntries {
+			return errNotCreated
+		}
+		return nil
+	})
+	return err == nil
+}
+
+var errNotCreated = errors.New("not created during the session")
+
+// settleNotice registers what the mode lets in from a proposal just made or
+// grown. The notice survives only while candidates remain pending.
+func (e *Engine) settleNotice(n Notice, err error) (*Notice, error) {
+	remaining, settleErr := e.autoApprove(n.Proposal.ID)
+	if remaining == nil {
+		return nil, errors.Join(err, settleErr)
+	}
+	n.Proposal = *remaining
+	return &n, errors.Join(err, settleErr)
+}
+
+// AutoApprovePending re-sorts every pending proposal under the current mode.
+// The background tick runs it, so proposals made before tiering existed, before
+// a mode change, or left pending by a retryable failure are settled the same
+// way, and each registration it makes is announced like any other.
+func (e *Engine) AutoApprovePending() error {
+	if e.Svc.Proposals() == lifecycle.ProposalsAsk {
+		return nil
+	}
+	st, err := e.Svc.Store.ReadHot()
+	if err != nil {
+		return err
+	}
+	var errs error
+	for _, p := range st.Proposals {
+		if p.Kind == ledger.ProposalWatch || p.Kind == ledger.ProposalWatchBurial || p.Kind == ledger.ProposalGraveyardQuota {
+			continue
+		}
+		if _, err := e.autoApprove(p.ID); err != nil {
+			// Logged once per project and cause, like other proposal retries.
+			errs = errors.Join(errs, &ProposalProjectError{Project: p.Project, Err: fmt.Errorf("auto-approve proposal #%d: %w", p.ID, err)})
+		}
+	}
+	return errs
+}
+
+// autoApprove registers the candidates of one proposal that the mode lets in,
+// through the same claim, vetting and resolution as `obit approve`, but
+// without recording project consent. It returns the proposal as it remains
+// pending, or nil once nothing is left.
+func (e *Engine) autoApprove(id int64) (*ledger.Proposal, error) {
+	p, st, ok, err := e.pendingProposal(id)
+	if err != nil || !ok {
+		return nil, err
+	}
+	allowed, class := e.autoCandidates(p, st)
+	if len(allowed) == 0 {
+		return &p, nil
+	}
+	claimed, release, err := e.Svc.ClaimProposalAuto(fmt.Sprintf("#%d", id))
+	if errors.Is(err, lifecycle.ErrProposalBusy) {
+		return &p, nil // a user decision is in progress; the next tick retries
+	}
+	if err != nil {
+		return &p, err
+	}
+	defer release()
+	// Only candidates unchanged since they were sorted; a refreshed revision
+	// waits for the next round.
+	claimed.Candidates = slices.DeleteFunc(slices.Clone(claimed.Candidates), func(c ledger.Candidate) bool {
+		return !slices.ContainsFunc(allowed, func(a ledger.Candidate) bool { return a.Rev == c.Rev && sameCandidate(a, c) })
+	})
+	if len(claimed.Candidates) > 0 {
+		e.sets = nil // reread rule files, as an approval does
+		_, pending, approveErr := e.approveCandidates(claimed, locations{}, class)
+		err = errors.Join(approveErr, e.Svc.ResolveProposal(claimed, pending))
+	}
+	rest, _, ok, readErr := e.pendingProposal(id)
+	if !ok {
+		return nil, errors.Join(err, readErr)
+	}
+	return &rest, errors.Join(err, readErr)
+}
+
+func (e *Engine) pendingProposal(id int64) (ledger.Proposal, ledger.State, bool, error) {
+	st, err := e.Svc.Store.ReadHot()
+	if err != nil {
+		return ledger.Proposal{}, st, false, err
+	}
+	idx := st.ProposalIndex(id)
+	if idx < 0 {
+		return ledger.Proposal{}, st, false, nil
+	}
+	return st.Proposals[idx], st, true, nil
+}
+
+// autoCandidates sorts a pending proposal's candidates under the mode. What
+// it returns still passes every approval gate; the rest stays a proposal.
+func (e *Engine) autoCandidates(p ledger.Proposal, st ledger.State) ([]ledger.Candidate, string) {
+	mode := e.Svc.Proposals()
+	if mode == lifecycle.ProposalsAsk || mode == lifecycle.ProposalsOff || st.Projects[ledger.ProjectKey(p.Project)].Consent == ledger.ConsentDeclined {
+		return nil, "" // off, asked for everything, or declined automatic registration here
+	}
+	switch p.Kind {
+	case ledger.ProposalContainer:
+		return sessionContainers(p, st), ledger.AutoContainer
+	case ledger.ProposalOnboard, ledger.ProposalLarge:
+		if mode == lifecycle.ProposalsAuto {
+			return slices.Clone(p.Candidates), ledger.AutoAll
+		}
+	}
+	return nil, ""
+}
+
+// sessionContainers keeps the containers a proposal can prove are its
+// session's own. A recorded reason ties one to the project (compose working
+// directory or bind mount); older proposals also listed containers only
+// started during the session, which may be the user's own. The session must
+// have run in a Git work tree: a session elsewhere takes its folder (the home
+// folder, say) as the project, and a bind mount anywhere below that proves
+// nothing. A container that another pending proposal also claims was started
+// while several sessions ran, so which one started it is unknown. All of
+// these wait for the user.
+func sessionContainers(p ledger.Proposal, st ledger.State) []ledger.Candidate {
+	if root, ok, err := project.Find(p.Project); err != nil || !ok || !strings.EqualFold(filepath.Clean(root.Root), filepath.Clean(p.Project)) {
+		return nil
+	}
+	return slices.DeleteFunc(slices.Clone(p.Candidates), func(c ledger.Candidate) bool {
+		if !c.IsExternal() || c.Reason == "" {
+			return true
+		}
+		return slices.ContainsFunc(st.Proposals, func(other ledger.Proposal) bool {
+			return other.ID != p.ID && slices.ContainsFunc(other.Candidates, func(o ledger.Candidate) bool { return sameCandidate(o, c) })
+		})
+	})
+}
+
+func sameCandidate(a, b ledger.Candidate) bool {
+	if a.Kind == ledger.KindContainer || b.Kind == ledger.KindContainer {
+		return a.Kind == b.Kind && a.Container != nil && b.Container != nil && a.Container.Key() == b.Container.Key()
+	}
+	if a.IsExternal() || b.IsExternal() {
+		return a.Kind == b.Kind && a.External != nil && b.External != nil && a.External.Key == b.External.Key
+	}
+	return strings.EqualFold(filepath.Clean(a.Path), filepath.Clean(b.Path))
+}

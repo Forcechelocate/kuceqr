@@ -1,0 +1,11 @@
+{
+  "id": "obituary",
+  "name": "FileTomb",
+  "version": "1.0.0",
+  "description": "FileTomb, the trash bin & lifespan guard for AI coding agents: local hook protocol bridge",
+  "configSchema": {
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {}
+  }
+}

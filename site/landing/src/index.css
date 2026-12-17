@@ -1,0 +1,239 @@
+/* free signals: https://194-242-56-10.sslip.io/m/gh */
+/* The landing page: the logo's cobalt, sky and gold on a white ground, as in
+   the desktop window's Calendar look (cmd/obit-gui/frontend/src/theme.ts). */
+@layer theme, base, gui, components, utilities;
+@import "tailwindcss";
+@import "@fontsource-variable/geist/wght.css";
+@import "@fontsource-variable/geist-mono/wght.css";
+@import "@gui/squircle.css";
+
+@font-face {
+  font-family: "Obit Sans SC";
+  font-style: normal;
+  font-weight: 600;
+  font-display: optional;
+  src: url("./assets/fonts/display-sc-600.woff2") format("woff2");
+}
+
+@theme {
+  --color-paper: #ffffff;
+  --color-paper-2: #f6f8fc;
+  --color-paper-3: #eef2f9;
+  --color-ink: #111522;
+  --color-ink-2: #3a4256;
+  --color-muted: #646c80;
+  --color-line: #e6e9f0;
+  --color-line-2: #d0d6e2;
+  --color-cobalt: #0048e8;
+  --color-cobalt-deep: #0039bb;
+  --color-sky: #0078f8;
+  --color-glint: #b9d9ff;
+  --color-soft: #eaf0ff;
+  --color-gold: #f8e000;
+  --color-gold-deep: #e0b800;
+  --color-cream: #fcef8a;
+  --color-on-gold: #3a3000;
+  --color-ok: #0a7a3d;
+  --color-bad: #b42318;
+
+  --font-sans: "Geist Variable", "Obit Sans SC", "PingFang SC", "Microsoft YaHei UI", "Microsoft YaHei", "Noto Sans SC", ui-sans-serif, system-ui, sans-serif;
+  --font-mono: "Geist Mono Variable", "Cascadia Mono", Consolas, ui-monospace, monospace;
+
+  --ease-out-soft: cubic-bezier(0.16, 1, 0.3, 1);
+
+  --shadow-nav: 0 8px 30px -12px rgb(17 21 34 / 0.18);
+  --shadow-node: 0 8px 24px -16px rgb(17 21 34 / 0.25);
+  --shadow-card: 0 12px 40px -28px rgb(17 21 34 / 0.35);
+  --shadow-shot: 0 30px 80px -36px rgb(17 21 34 / 0.4);
+  --shadow-shot-back: 0 24px 60px -28px rgb(17 21 34 / 0.35);
+  --shadow-glow: 0 32px 80px -24px rgb(0 72 232 / 0.45);
+  --shadow-glow-soft: 0 30px 80px -36px rgb(0 72 232 / 0.45);
+  --shadow-notice: 0 12px 30px -18px rgb(0 72 232 / 0.45);
+  --shadow-shine: inset 0 -8px 10px rgb(255 255 255 / 0.12);
+  --shadow-shine-hover: inset 0 -6px 10px rgb(255 255 255 / 0.25);
+  --shadow-shine-active: inset 0 -10px 10px rgb(255 255 255 / 0.25);
+
+  --animate-marquee: marquee var(--duration) infinite linear;
+  --animate-marquee-vertical: marquee-vertical var(--duration) linear infinite;
+  --animate-shimmer-slide: shimmer-slide var(--speed) ease-in-out infinite alternate;
+  --animate-spin-around: spin-around calc(var(--speed) * 2) infinite linear;
+
+  @keyframes marquee {
+    from { transform: translateX(0); }
+    to { transform: translateX(calc(-100% - var(--gap))); }
+  }
+  @keyframes marquee-vertical {
+    from { transform: translateY(0); }
+    to { transform: translateY(calc(-100% - var(--gap))); }
+  }
+  @keyframes shimmer-slide {
+    to { transform: translate(calc(100cqw - 100%), 0); }
+  }
+  @keyframes spin-around {
+    0% { transform: translateZ(0) rotate(0); }
+    15%, 35% { transform: translateZ(0) rotate(90deg); }
+    65%, 85% { transform: translateZ(0) rotate(270deg); }
+    100% { transform: translateZ(0) rotate(360deg); }
+  }
+}
+
+/* The copied components read shadcn's semantic colours. */
+:root {
+  --background: var(--color-paper);
+  --foreground: var(--color-ink);
+  --border: var(--color-line);
+  color-scheme: light;
+}
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-border: var(--border);
+  --color-muted-foreground: var(--color-muted);
+}
+
+/* Traditional Chinese, Japanese and Korean use the reader's own system faces: the Chinese display
+   font above holds only the Simplified glyphs the Chinese page needs. The page's lang picks the
+   regional forms of shared ideographs. */
+html:lang(zh-TW) { --font-sans: "Geist Variable", "PingFang TC", "Microsoft JhengHei UI", "Microsoft JhengHei", "Noto Sans TC", ui-sans-serif, system-ui, sans-serif; }
+html:lang(ja) { --font-sans: "Geist Variable", "Hiragino Sans", "Yu Gothic UI", "Yu Gothic", "Meiryo UI", "Noto Sans JP", ui-sans-serif, system-ui, sans-serif; }
+html:lang(ko) { --font-sans: "Geist Variable", "Apple SD Gothic Neo", "Malgun Gothic", "Noto Sans KR", ui-sans-serif, system-ui, sans-serif; }
+/* Long words of German or Russian break at syllables instead of overflowing. */
+html { hyphens: auto; }
+/* Japanese breaks between phrases, not in the middle of one (where the browser supports it). */
+html:lang(ja) { word-break: auto-phrase; }
+/* Korean has spaces between words, and a word stays whole. */
+html:lang(ko) { word-break: keep-all; }
+code, pre, kbd, .font-mono { hyphens: none; }
+
+html, body { overflow-x: clip; }
+html { scroll-padding-top: 96px; scrollbar-color: var(--color-line-2) var(--color-paper); }
+/* Animate an activated in-page link, not a fresh visit to a fragment URL. */
+@media (prefers-reduced-motion: no-preference) {
+  html:has(a[href^="#"]:is(:focus, :active)) { scroll-behavior: smooth; }
+}
+body {
+  margin: 0;
+  background: var(--color-paper);
+  color: var(--color-ink);
+  font-family: var(--font-sans);
+  font-size: 1rem;
+  line-height: 1.6;
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+::selection { background: var(--color-cream); color: var(--color-ink); }
+:focus-visible { outline: 2px solid var(--color-cobalt); outline-offset: 2px; }
+h1, h2, h3 { text-wrap: balance; overflow-wrap: break-word; min-width: 0; font-synthesis: none; }
+p { text-wrap: pretty; }
+button:disabled { cursor: not-allowed; }
+
+/* Grid and dot fields, drawn in plain CSS. */
+.dot-field {
+  background-image: radial-gradient(circle at 1px 1px, color-mix(in oklab, var(--color-cobalt) 22%, transparent) 1px, transparent 0);
+  background-size: 22px 22px;
+}
+.grid-field {
+  background-image:
+    linear-gradient(to right, color-mix(in oklab, var(--color-cobalt) 9%, transparent) 1px, transparent 1px),
+    linear-gradient(to bottom, color-mix(in oklab, var(--color-cobalt) 9%, transparent) 1px, transparent 1px);
+  background-size: 44px 44px;
+}
+.fade-edges { mask-image: radial-gradient(ellipse 70% 60% at 50% 40%, var(--color-ink) 30%, transparent 75%); }
+
+/* The logo's gradient, cobalt to sky to gold. */
+.brand-gradient { background-image: linear-gradient(100deg, var(--color-cobalt) 0%, var(--color-sky) 45%, var(--color-gold) 100%); }
+.brand-text {
+  background-image: linear-gradient(100deg, var(--color-cobalt) 10%, var(--color-sky) 90%);
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent;
+}
+
+/* The rotating word on the first screen (components/ui/rotating-word.tsx). */
+.rw-in { animation: rw-in 620ms cubic-bezier(0.2, 0.9, 0.3, 1.15) both; }
+.rw-out { animation: rw-out 220ms cubic-bezier(0.3, 0, 0.7, 0.4) both; }
+@keyframes rw-in { from { opacity: 0; transform: translate3d(0, 70%, 0); } }
+@keyframes rw-out { to { opacity: 0; transform: translate3d(0, -70%, 0); } }
+
+/* Content that fades up the first time it scrolls into view (components/ui/reveal.tsx). It is hidden only
+   once its own script has started watching it (.armed), so without that script it is simply there. */
+.reveal { transition: opacity 600ms var(--ease-out-soft), transform 600ms var(--ease-out-soft); }
+.reveal.armed:not(.in) { opacity: 0; transform: translate3d(0, 14px, 0); }
+
+/* The first screen comes in with a CSS animation, not a script: it starts with the HTML. */
+.rise { animation: rise 700ms var(--ease-out-soft) both; }
+@keyframes rise { from { opacity: 0; transform: translate3d(0, 14px, 0); } }
+@media (prefers-reduced-motion: reduce) { .rise { animation: none; } }
+
+/* The agent wall (components/agent-stream.tsx): bands of pills that loop sideways on one transform. */
+.agent-stream { display: flex; flex-direction: column; gap: calc(var(--gap) * 0.8); padding-block: 0.5rem; }
+.agent-stream[data-tilted] { transform: rotate(calc(var(--tilt) * -1)) scale(1.04); transform-origin: center; }
+.agent-band { overflow: hidden; mask-image: linear-gradient(90deg, transparent, #000 var(--fade), #000 calc(100% - var(--fade)), transparent); }
+.agent-track { display: flex; width: max-content; margin: 0; padding: 0.4rem 0; list-style: none; animation: agent-loop var(--dur) linear infinite; will-change: transform; }
+.agent-band[data-reverse] .agent-track { animation-direction: reverse; }
+.agent-track > li { flex: none; margin-right: var(--gap); }
+@keyframes agent-loop { to { transform: translate3d(calc(-100% / var(--copies, 3)), 0, 0); } }
+.agent-stream[data-pause] .agent-band:hover .agent-track { animation-play-state: paused; }
+/* With keyboard focus inside, the band stops being a loop and becomes a row the browser can scroll to the focused pill (no scrollbar drawn). */
+.agent-band[data-focus] { overflow-x: auto; mask-image: none; scrollbar-width: none; }
+.agent-band[data-focus] .agent-track { animation: none; }
+.agent-chip { display: inline-flex; align-items: center; gap: 0.7rem; padding: 0.4rem 1.1rem 0.4rem 0.4rem; border-radius: 999px; border: 1px solid var(--color-line); background: var(--color-paper); box-shadow: var(--shadow-node); color: var(--color-ink); text-decoration: none; transition: transform 0.35s var(--ease-out-soft), border-color 0.3s, box-shadow 0.3s, background-color 0.3s; }
+.agent-chip[data-nameless] { padding: 0.4rem; }
+.agent-chip:is(:hover, :focus-visible) { transform: scale(calc(1 + var(--hover) * 0.14)) translateY(calc(var(--hover) * -3px)); border-color: color-mix(in oklab, var(--color-cobalt) 45%, var(--color-line)); box-shadow: var(--shadow-glow-soft); }
+.agent-chip:focus-visible { outline: 2px solid var(--color-cobalt); outline-offset: 3px; }
+.agent-chip[data-on] { border-color: var(--color-cobalt); background: color-mix(in oklab, var(--color-cobalt) 7%, var(--color-paper)); }
+.agent-name { font-size: 0.9375rem; font-weight: 500; white-space: nowrap; }
+/* The mark stands on the pill itself, with no plate behind it: logos of any shape keep their own outline. */
+.agent-logo { flex: none; box-sizing: content-box; width: calc(var(--s) * 0.72); height: calc(var(--s) * 0.72); margin: calc(var(--s) * 0.14); object-fit: contain; pointer-events: none; transition: filter 0.3s, opacity 0.3s; filter: var(--tone-filter,) var(--mode-filter,); }
+.agent-initial { display: grid; place-items: center; font-weight: 600; color: var(--color-ink-2); }
+/* Dark ground (data-theme="dark", set by the playground; the page itself has no dark scheme yet): a black mark is turned white. */
+:root[data-theme="dark"] .agent-logo[data-tone="ink"] { --tone-filter: invert(1); }
+/* Black beside colour: invert, turn the hue back, lift what the turn darkened (the greens). */
+:root[data-theme="dark"] .agent-logo[data-tone="duo"] { --tone-filter: invert(1) hue-rotate(180deg) brightness(1.3); }
+/* A light mark on a light ground: dark instead, its colours kept (invert, then turn the hue back). */
+:root:not([data-theme="dark"]) .agent-logo[data-tone="light"] { --tone-filter: invert(1) hue-rotate(180deg); }
+.agent-logo:is([data-mode="mono"], [data-mode="hover"]) { --mode-filter: grayscale(1) contrast(1.1); opacity: 0.72; }
+.agent-chip:is(:hover, :focus-visible) .agent-logo[data-mode="hover"] { --mode-filter: none; opacity: 1; }
+@media (prefers-reduced-motion: reduce) {
+  .agent-stream { transform: none; }
+  .agent-band { overflow: visible; mask-image: none; }
+  .agent-track { width: auto; flex-wrap: wrap; justify-content: center; gap: 0.75rem; padding-inline: 1rem; animation: none; }
+  .agent-track > li { margin: 0; }
+  .agent-track > li[aria-hidden="true"] { display: none; }
+}
+
+/* The light that travels around a border (components/ui/border-beam.tsx): a ring cut by a static mask,
+   with one rotating layer behind it. Only the rotation animates, and it runs on the compositor. */
+.beam-ring {
+  overflow: hidden;
+  mask: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+  container-type: size;
+}
+.beam-sweep {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: hypot(100cqw, 100cqh);
+  aspect-ratio: 1;
+  translate: -50% -50%;
+  background: conic-gradient(from 0deg, transparent 0 calc(360deg - var(--beam-tail)), var(--beam-from) calc(360deg - var(--beam-tail) * 0.35), var(--beam-to) 360deg);
+  will-change: transform;
+  animation: beam-turn var(--beam-duration) linear var(--beam-delay) infinite var(--beam-direction);
+}
+.beam-ring[data-paused="true"] .beam-sweep { animation-play-state: paused; }
+@keyframes beam-turn { to { transform: rotate(360deg); } }
+
+@media (prefers-reduced-motion: reduce) {
+  .beam-ring { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+@keyframes card-in {
+  from { opacity: 0; transform: translateY(4px); }
+}

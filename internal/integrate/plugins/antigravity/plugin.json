@@ -1,0 +1,5 @@
+{
+  "name": "obituary",
+  "version": "1.0.0",
+  "description": "FileTomb, the trash bin & lifespan guard for AI coding agents: restorable file lifespans, session context and silent turn cleanup."
+}

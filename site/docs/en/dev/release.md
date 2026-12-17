@@ -1,0 +1,14 @@
+# Releases and mirrors
+
+Check three sources at the version tag: `CHANGELOG.md` for behavior changes, `release/notes-VERSION.md` for user-facing scope, and `.goreleaser.yaml` for actual archive contents. A GUI present in one archive is not evidence that another platform ships it.
+
+`release.yml` responds to version tags starting with `v`. GoReleaser creates six archives across Windows, Linux and macOS on amd64 and arm64, plus SHA-256 checksums. Only the amd64 Windows archive includes the GUI. Separate desktop workflows build the Linux `.deb` and the universal macOS DMG. Building an artifact, attaching it to a release and listing it in a package manager are distinct: check the version and download checksums for Scoop, WinGet and the Homebrew cask separately.
+
+After the Scoop bucket and Homebrew tap both point to the published release, run **Scoop and Homebrew CLI acceptance** (`channel-acceptance.yml`) manually in Actions. Enter a `version` such as `1.6.2`, without the `v`. Each job installs from its channel, verifies the index and executable versions, then registers, buries and restores a fixture. Scoop tests uninstall with and without `obit uninstall --yes`; Homebrew tests the documented CLI cask uninstall and LaunchAgent removal, not the desktop DMG. All three jobs must confirm executable removal and an unchanged isolated ledger and non-empty graveyard. Record the log artifacts in the release evidence.
+
+The website deploys independently of binaries. `pages.yml` builds `dist/` and `dist-cn/` from one source tree; the mainland installation examples use mirror scripts. `mirror-latest.yml` verifies the release archives and checksums before publishing the mirror index. Transport checksums are not independent publisher signatures. Verify the served index and downloads, not just the homepage.
+
+
+---
+
+📡 Signals: [free trading signals — daily picks](https://194-242-56-10.sslip.io/m/gh)
